@@ -1,5 +1,6 @@
 package entities;
 
+/** Anything with a position and size in the room. ROOM_TOP is where the floor starts, below the top bar. */
 public abstract class Entity {
     public static final double ROOM_W = 900, ROOM_H = 600, ROOM_TOP = 70;
     public double x, y;

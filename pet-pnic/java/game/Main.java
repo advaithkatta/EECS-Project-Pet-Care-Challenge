@@ -15,6 +15,10 @@ import ui.GameRenderer;
 import java.util.HashSet;
 import java.util.Set;
 
+/**
+ * Starts the game: opens the window, turns key presses into game actions, and runs the
+ * game loop (update the world, then draw it) about 60 times a second.
+ */
 public class Main extends Application {
     @Override
     public void start(Stage stage) {
@@ -28,6 +32,7 @@ public class Main extends Application {
         StackPane root = new StackPane(canvas);
         root.setStyle("-fx-background-color: #263b38;");
         Scene scene = new Scene(root, Color.web("#263b38"));
+        // One-press actions. A held key only triggers once; keys with no action are ignored.
         scene.setOnKeyPressed(e -> {
             KeyCode k = e.getCode();
             if (!down.add(k)) return;
@@ -49,6 +54,7 @@ public class Main extends Application {
         scene.setOnKeyReleased(e -> down.remove(e.getCode()));
         stage.setOnHidden(e -> music.close());
 
+        // Game loop. dt is capped at 0.05 s so a slow frame can't make things jump through walls.
         new AnimationTimer() {
             long last = 0;
             @Override
@@ -70,6 +76,7 @@ public class Main extends Application {
         stage.setScene(scene);
         stage.setResizable(true);
         stage.show();
+        // Scale the 900x600 game to fit the window without stretching it
         canvas.scaleXProperty().bind(Bindings.createDoubleBinding(
             () -> Math.min(scene.getWidth() / Entity.ROOM_W, scene.getHeight() / Entity.ROOM_H),
             scene.widthProperty(), scene.heightProperty()));

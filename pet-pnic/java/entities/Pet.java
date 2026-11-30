@@ -4,6 +4,11 @@ import ai.PetState;
 import enums.PetType;
 import java.util.Random;
 
+/**
+ * A guest's pet. Its four care stats (hunger, happiness, cleanliness, health) run from 0 to 100,
+ * where 100 is best, and drop over time. Each animal subclass sets its own decay rates, speeds,
+ * and reactions to baths, grooming and play.
+ */
 public abstract class Pet extends Entity {
     public final String name;
     public final PetType type;
@@ -47,4 +52,13 @@ public abstract class Pet extends Entity {
     }
     public void medicate() { health = Math.min(100, health + 50); }
     public double mood() { return (hunger + happiness + cleanliness + health) / 4; }
+
+    /**
+     * Returns the name, shortened with a "." if it is longer than maxLength, so long names
+     * like "Marshmallow" fit on the pet's name tag.
+     */
+    public String shortName(int maxLength) {
+        if (name.length() <= maxLength) return name;
+        return name.substring(0, maxLength - 1) + ".";
+    }
 }

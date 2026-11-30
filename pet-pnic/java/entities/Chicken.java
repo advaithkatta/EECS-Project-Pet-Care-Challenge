@@ -3,6 +3,7 @@ package entities;
 import enums.PetType;
 import java.util.Random;
 
+/** Lays eggs that cost $25 if stepped on, or hatch into a new guest. */
 public class Chicken extends Pet {
     public Chicken(String name, double x, double y, Random rng) {
         super(name, PetType.CHICKEN, 28, x, y, rng);

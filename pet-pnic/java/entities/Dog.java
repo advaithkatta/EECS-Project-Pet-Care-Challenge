@@ -3,6 +3,7 @@ package entities;
 import enums.PetType;
 import java.util.Random;
 
+/** Gets bored fast and runs around; loves baths. Follows you when hungry. */
 public class Dog extends Pet {
     public Dog(String name, double x, double y, Random rng) { super(name, PetType.DOG, 34, x, y, rng); }
     public double hungerDecay() { return 1.3; }

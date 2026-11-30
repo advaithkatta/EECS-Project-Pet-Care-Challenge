@@ -3,6 +3,7 @@ package entities;
 import enums.PetType;
 import java.util.Random;
 
+/** Steals fun from the nearest pet every few seconds. */
 public class Raccoon extends Pet {
     public Raccoon(String name, double x, double y, Random rng) {
         super(name, PetType.RACCOON, 32, x, y, rng);

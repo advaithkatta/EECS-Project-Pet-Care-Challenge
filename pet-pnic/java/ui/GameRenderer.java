@@ -24,7 +24,16 @@ import objects.WoolPile;
 import java.util.ArrayList;
 import java.util.List;
 
+/**
+ * Draws one frame of the game on the canvas: the room, stations, pets, player, top bar (HUD),
+ * pop-up notices, and the full-screen overlays (title, pause, tutorial, shop, game over).
+ * It only reads the GameWorld and never changes it.
+ */
 public class GameRenderer {
+    private static final int NOTICE_MAX_CHARS = 46;    // what fits in a notice box at 13px
+    private static final int OVERLAY_MAX_CHARS = 70;   // what fits on one overlay line at 16px
+    private static final int NAME_TAG_MAX_CHARS = 9;   // what fits on a pet's name tag beside the price
+
     private static final Color[] PRODUCT_COLORS = {
         Color.web("#e99554"), Color.web("#e4ca67"), Color.web("#72b9a2"),
         Color.web("#8b9ec9"), Color.web("#d78391")
@@ -46,18 +55,22 @@ public class GameRenderer {
 
     public GameRenderer(GraphicsContext g) { this.g = g; }
 
+    /** Turns new game events into notices on the right side (newest 5 kept, each shown 4 seconds). */
     public void pushEvents(GameWorld w) {
         while (!w.events.isEmpty()) {
-            notices.add(new Notice(w.events.poll().text(), 4));
+            String text = TextHelper.shorten(w.events.poll().text(), NOTICE_MAX_CHARS);
+            notices.add(new Notice(text, 4));
             if (notices.size() > 5) notices.remove(0);
         }
     }
 
+    /** Counts down each notice's time on screen and removes expired ones. */
     public void tick(double dt) {
         notices.forEach(n -> n.ttl -= dt);
         notices.removeIf(n -> n.ttl <= 0);
     }
 
+    /** Draws a full frame, back to front, so later things appear on top. */
     public void draw(GameWorld w, boolean musicEnabled) {
         drawRoom();
         for (Station s : w.stations) drawStation(s, w);
@@ -71,6 +84,9 @@ public class GameRenderer {
         drawOverlay(w);
     }
 
+    // ----- Room and stations -----
+
+    /** Back wall, floor tiles with paw prints, the shop sign and windows. */
     private void drawRoom() {
         g.setFill(new LinearGradient(0, 0, 0, 1, true, CycleMethod.NO_CYCLE,
                 new Stop(0, Color.web("#f5f0d8")), new Stop(1, Color.web("#d9e8d0"))));
@@ -122,6 +138,7 @@ public class GameRenderer {
         g.fillOval(x + 18, y + 5, 5, 6);
     }
 
+    /** Draws a station. Locked ones are grey with a padlock and the shift they unlock on. */
     private void drawStation(Station s, GameWorld w) {
         boolean locked = s.isInteractable() && !w.isUnlocked(s.kind);
         if (s.kind == Station.Kind.SHELF) {
@@ -307,6 +324,12 @@ public class GameRenderer {
         g.fillText("FRONT DOOR", s.x + s.w / 2, s.y + s.h + 12);
     }
 
+    // ----- Pets and other moving things -----
+
+    /**
+     * Draws a pet with its name tag above it. The tag shows the price and one bar per care stat
+     * unlocked this shift, plus how much time the guest has left.
+     */
     private void drawPet(Customer c, GameWorld w) {
         Pet p = c.pet;
         double cx = p.cx();
@@ -320,7 +343,7 @@ public class GameRenderer {
         g.setFill(Color.web("#35433d"));
         g.setTextAlign(TextAlignment.CENTER);
         g.setFont(Font.font("Avenir Next", FontWeight.BOLD, 10));
-        g.fillText(p.name + "  $" + c.payment, cx, tagY + 12);
+        g.fillText(p.shortName(NAME_TAG_MAX_CHARS) + "  $" + c.payment, cx, tagY + 12);
 
         double xStart = cx - 52;
         int row = 0;
@@ -653,6 +676,7 @@ public class GameRenderer {
         g.fillOval(cx - 3, base - 18, 6, 6);
     }
 
+    /** A labeled bar of 5 segments. pct (0 to 1) fills whole segments, and the last one partly. */
     private void statusBar(double x, double y, String label, double pct, Color color) {
         double labelWidth = 31;
         double segmentWidth = 13;
@@ -733,6 +757,9 @@ public class GameRenderer {
         };
     }
 
+    // ----- Top bar, notices and overlays -----
+
+    /** The top bar: shift number, clock, money and goal, carried item, pet count, key hints. */
     private void drawHud(GameWorld w, boolean musicEnabled) {
         g.setFill(Color.web("#263b38"));
         g.fillRect(0, 0, Entity.ROOM_W, Entity.ROOM_TOP);
@@ -807,6 +834,7 @@ public class GameRenderer {
         }
     }
 
+    /** Darkens the screen and shows the right message for every state except RUNNING. */
     private void drawOverlay(GameWorld w) {
         if (w.status == GameStatus.RUNNING) return;
         g.setFill(Color.rgb(24, 39, 36, 0.83));
@@ -815,8 +843,13 @@ public class GameRenderer {
         g.setTextAlign(TextAlignment.CENTER);
         if (w.status == GameStatus.PAUSED && w.tutorialMessage != null) {
             title("NEW MECHANIC!", 220);
-            line(w.tutorialMessage, 298);
-            line("Press ESC to get back to work and keep the shop running.", 338);
+            // Long tutorial messages are wrapped so they don't run off the screen
+            double y = 290;
+            for (String text : TextHelper.wrap(w.tutorialMessage, OVERLAY_MAX_CHARS)) {
+                line(text, y);
+                y += 28;
+            }
+            line("Press ESC to get back to work and keep the shop running.", y + 22);
             return;
         }
         switch (w.status) {
@@ -845,9 +878,12 @@ public class GameRenderer {
         }
     }
 
+    /** The end-of-shift summary and upgrade shop. */
     private void drawShop(GameWorld w) {
-        line("Shift " + w.shiftNumber + "   Earned $" + w.shiftEarnings + " of $"
-                + GameWorld.targetMoneyForShift(w.shiftNumber) + "   Pets served: " + w.served, 218);
+        String summary = "Shift " + w.shiftNumber + "   Earned $" + w.shiftEarnings + " of $"
+                + GameWorld.targetMoneyForShift(w.shiftNumber) + "   Pets served: " + w.served;
+        if (w.bestGuestName != null) summary += "   Top guest: " + w.bestGuestName + " ($" + w.bestPayout + ")";
+        line(summary, 218);
         line("Wallet: $" + w.money + "     SHOP - buy upgrades for your next shift", 262);
         line("1  Extra time +15 seconds  -  $" + GameWorld.EXTRA_TIME_COST, 318);
         line("2  Premium supplies +10% payments  -  $" + GameWorld.PREMIUM_SUPPLIES_COST, 354);

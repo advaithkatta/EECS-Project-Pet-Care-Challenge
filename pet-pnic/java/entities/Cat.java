@@ -3,6 +3,7 @@ package entities;
 import enums.PetType;
 import java.util.Random;
 
+/** Hates baths, and refuses the toy about a third of the time. */
 public class Cat extends Pet {
     public Cat(String name, double x, double y, Random rng) { super(name, PetType.CAT, 28, x, y, rng); }
     public double hungerDecay() { return 1.5; }

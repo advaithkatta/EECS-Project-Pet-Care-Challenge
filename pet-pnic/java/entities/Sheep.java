@@ -3,6 +3,7 @@ package entities;
 import enums.PetType;
 import java.util.Random;
 
+/** Drops wool on the floor every so often. Loves grooming. */
 public class Sheep extends Pet {
     public Sheep(String name, double x, double y, Random rng) {
         super(name, PetType.SHEEP, 34, x, y, rng);

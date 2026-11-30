@@ -1,5 +1,6 @@
 package entities;
 
+/** A bull that wanders in from shift 4 and charges at pets. */
 public class Bull extends Entity {
     public boolean lured;
     public boolean escaped;

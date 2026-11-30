@@ -2,6 +2,7 @@ package objects;
 
 import entities.Entity;
 
+/** A fixed piece of furniture. Most are solid; some give the player an item. */
 public class Station {
     public enum Kind { FOOD, TOY, BATH, BRUSH, MEDICINE, TRASH, ENTRANCE, SHELF, DISPLAY, MULETA }
     public final Kind kind;

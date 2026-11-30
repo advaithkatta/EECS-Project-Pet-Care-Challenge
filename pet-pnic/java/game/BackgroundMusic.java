@@ -10,6 +10,7 @@ import javax.sound.midi.Sequencer;
 import javax.sound.midi.ShortMessage;
 import javax.sound.midi.Track;
 
+/** A short looping tune built note by note with Java's built-in MIDI synthesizer. */
 public final class BackgroundMusic implements AutoCloseable {
     private Sequencer sequencer;
 

@@ -12,8 +12,14 @@ import objects.ChickenEgg;
 import objects.WoolPile;
 import java.util.*;
 
-/** Pure simulation. No JavaFX imports, so it can be tested headless. */
+/**
+ * The whole game simulation: the player, the pets, the stations, money and the shift clock.
+ * It has no JavaFX code, so it can be run and tested without opening a window.
+ * Main calls update() every frame, and calls interact(), drop(), start() and buyShopItem()
+ * when the player presses keys.
+ */
 public class GameWorld {
+    // ----- Game balance constants -----
     public static final double SHIFT_SECONDS = 90, INTERACT_RANGE = 60;
     public static final int TARGET_MONEY = 100, MAX_PETS = 4;
     public static final int EXTRA_TIME_COST = 60, PREMIUM_SUPPLIES_COST = 90, SAFETY_NET_COST = 75;
@@ -22,6 +28,7 @@ public class GameWorld {
         "Nacho", "Pepper", "Bandit", "Pockets", "Dolly", "Marshmallow", "Peep", "Nugget"
     };
 
+    // ----- Everything in the shop -----
     public final Player player = new Player();
     public final List<Customer> customers = new ArrayList<>();
     public final List<Station> stations = new ArrayList<>();
@@ -29,11 +36,19 @@ public class GameWorld {
     public final List<ChickenEgg> eggs = new ArrayList<>();
     public final List<Bull> bulls = new ArrayList<>();
     public final Deque<GameEvent> events = new ArrayDeque<>();
+    // ----- Game state that changes as you play -----
     public GameStatus status = GameStatus.READY;
-    public int money, shiftEarnings, served, shiftNumber;
+    public int money;            // wallet: carries over between shifts
+    public int shiftEarnings;    // accumulator: money earned this shift, compared to the goal
+    public int served;           // counter: pets sent home this shift
+    public int shiftNumber;
     public double timeLeft = SHIFT_SECONDS, elapsed, spawnTimer, bullSpawnTimer;
     public String tutorialMessage, shopMessage;
+    // Max tracker: the best-paying guest of the shift, shown on the end-of-shift screen
+    public int bestPayout;
+    public String bestGuestName;
     private double woolPenaltyDebt;
+    // Shop upgrades bought between shifts. "nextShift" values become active when the next shift starts.
     private int nextShiftExtraTime, nextShiftPaymentBonus, activePaymentBonus;
     private int nextShiftSafetyNets, safetyNetsAvailable;
 
@@ -43,6 +58,7 @@ public class GameWorld {
     private final Set<String> seenTutorialKeys = new HashSet<>();
     private double moveX, moveY;
 
+    /** Builds the shop layout: every station's kind, position and size. */
     public GameWorld() {
         stations.add(new Station(Station.Kind.FOOD, 40, 110, 120, 70));
         stations.add(new Station(Station.Kind.TOY, 740, 110, 120, 70));
@@ -56,6 +72,7 @@ public class GameWorld {
         stations.add(door);
     }
 
+    /** Returns true if this kind of pet can visit during the given shift. */
     public static boolean isPetUnlocked(PetType type, int shift) {
         return switch (type) {
             case DOG, CAT -> true;
@@ -69,10 +86,15 @@ public class GameWorld {
         return shift >= 4;
     }
 
+    /** The money goal for a shift: $100 for shift 1, then $50 more each shift. */
     public static int targetMoneyForShift(int shift) {
         return TARGET_MONEY + Math.max(0, shift - 1) * 50;
     }
 
+    /**
+     * Starts the next shift: clears the shop, resets the clock, applies upgrades bought in the shop,
+     * and shows a tutorial for anything newly unlocked. Does nothing once the game is lost.
+     */
     public void start() {
         if (status == GameStatus.LOST) return;
         shiftNumber++;
@@ -81,6 +103,7 @@ public class GameWorld {
         shopMessage = null;
         player.x = 430; player.y = 300; player.carrying = ItemType.NONE;
         shiftEarnings = 0; served = 0; elapsed = 0;
+        bestPayout = 0; bestGuestName = null;
         timeLeft = SHIFT_SECONDS + nextShiftExtraTime;
         nextShiftExtraTime = 0;
         activePaymentBonus = nextShiftPaymentBonus;
@@ -101,6 +124,10 @@ public class GameWorld {
         bullSpawnTimer = 18 + rng.nextDouble() * 12;
     }
 
+    /**
+     * Buys upgrade 1, 2 or 3 for the next shift. Returns false, without spending anything,
+     * if the shop is closed (the shift isn't won), the item number is invalid, or the player can't afford it.
+     */
     public boolean buyShopItem(int item) {
         if (status != GameStatus.WON) return false;
         int cost = switch (item) {
@@ -141,14 +168,21 @@ public class GameWorld {
         }
     }
 
+    /** Sets which way the player is pushing the movement keys (-1, 0 or 1 on each axis). */
     public void setMove(double dx, double dy) { moveX = dx; moveY = dy; }
 
+    /**
+     * Advances the game by dt seconds. This is the main game loop step:
+     * move the player, spawn guests and bulls, run pet behavior, send home guests whose time is up,
+     * and end the shift (win or lose) when the clock reaches zero.
+     */
     public void update(double dt) {
         if (status != GameStatus.RUNNING) return;
         elapsed += dt;
         timeLeft -= dt;
         movePlayer(dt);
 
+        // New guests arrive faster as the shift goes on, up to MAX_PETS at once
         spawnTimer -= dt;
         if (spawnTimer <= 0 && customers.size() < MAX_PETS) {
             spawnCustomer();
@@ -168,6 +202,7 @@ public class GameWorld {
         updateBullLogic(dt);
         updateGroundItems(dt);
 
+        // Guests whose time is up pay based on their pet's condition and leave
         Iterator<Customer> it = customers.iterator();
         while (it.hasNext()) {
             Customer c = it.next();
@@ -175,6 +210,7 @@ public class GameWorld {
             if (c.timeLeft <= 0) { payOut(c); it.remove(); }
         }
 
+        // End of shift: everyone still here pays, then win if the goal was met (exactly meeting it counts)
         if (timeLeft <= 0) {
             timeLeft = 0;
             for (Customer c : customers) payOut(c);
@@ -183,6 +219,12 @@ public class GameWorld {
         }
     }
 
+    /**
+     * The E key. What it does depends on what the player holds and what is nearby:
+     * carrying wool -> throw it in the bin; carrying an item -> use it on the nearest pet;
+     * empty-handed -> pick up wool, the muleta, or an item from a station.
+     * Impossible actions (locked stations, nothing in range) do nothing or explain why.
+     */
     public void interact() {
         if (status != GameStatus.RUNNING) return;
         if (player.carrying == ItemType.WOOL) {
@@ -240,6 +282,7 @@ public class GameWorld {
         if (player.carrying != ItemType.NONE) emit(EventType.ITEM_PICKED, "Picked up " + player.carrying.name().toLowerCase());
     }
 
+    /** The Space key: drops what the player holds. Dropped wool lands back on the floor. */
     public void drop() {
         if (status != GameStatus.RUNNING || player.carrying == ItemType.NONE) return;
         if (player.carrying == ItemType.WOOL) {
@@ -248,6 +291,7 @@ public class GameWorld {
         player.carrying = ItemType.NONE;
     }
 
+    /** Each special pet's trick: raccoons steal fun, sheep drop wool, chickens lay eggs. */
     private void updatePetSpecials(double dt) {
         for (Customer c : customers) {
             if (c.pet instanceof Raccoon raccoon) {
@@ -273,6 +317,12 @@ public class GameWorld {
         }
     }
 
+    /**
+     * Moves each bull. It chases the player if they hold the muleta, otherwise the nearest pet,
+     * otherwise heads for the door. Hitting a pet costs $40 unless a safety net blocks it.
+     * Leaving through the door is free if it followed the muleta, otherwise it costs $25.
+     * (Nested loops: for each bull, check every customer for a collision.)
+     */
     private void updateBullLogic(double dt) {
         boolean followingMuleta = player.carrying == ItemType.MULETA;
         Iterator<Bull> bullIt = bulls.iterator();
@@ -347,6 +397,10 @@ public class GameWorld {
         return best;
     }
 
+    /**
+     * Wool on the floor costs $1 per pile per second (tracked in woolPenaltyDebt so fractions add up).
+     * Eggs cost $25 if stepped on, and hatch into a new chicken guest if left alone.
+     */
     private void updateGroundItems(double dt) {
         if (woolPiles.isEmpty()) {
             woolPenaltyDebt = 0;
@@ -377,6 +431,7 @@ public class GameWorld {
         }
     }
 
+    /** Uses the carried item on a pet. Every item is used up, even when a cat refuses the toy. */
     private void useItemOn(Pet p) {
         switch (player.carrying) {
             case FOOD -> {
@@ -408,6 +463,7 @@ public class GameWorld {
         }
     }
 
+    /** Returns true if the station can be used this shift. */
     public boolean isUnlocked(Station.Kind kind) {
         return switch (kind) {
             case BATH -> shiftNumber >= 2;
@@ -418,6 +474,10 @@ public class GameWorld {
         };
     }
 
+    /**
+     * Pays for a guest. The payment is the full price times the average of the care bars that are
+     * unlocked this shift, plus any premium supplies bonus. A neglected pet can pay $0.
+     */
     private void payOut(Customer c) {
         double conditionTotal = c.pet.hunger + c.pet.happiness;
         int bars = 2;
@@ -439,20 +499,38 @@ public class GameWorld {
         money += pay;
         shiftEarnings += pay;
         served++;
+        trackBestGuest(c.pet.name, pay);
         emit(EventType.CUSTOMER_PICKUP, pay > 0
                 ? c.pet.name + " went home happy: +$" + pay
                 : c.pet.name + "'s owner is furious: $0");
     }
 
+    /**
+     * Max tracker: remembers the best-paying guest of the shift.
+     * A tie goes to the name that comes first alphabetically (compareTo), so the result never
+     * depends on which pet happened to leave first.
+     */
+    public void trackBestGuest(String petName, int pay) {
+        boolean higherPay = pay > bestPayout;
+        boolean tieButEarlierName = pay == bestPayout && bestGuestName != null
+                && petName.compareTo(bestGuestName) < 0;
+        if (bestGuestName == null || higherPay || tieButEarlierName) {
+            bestPayout = pay;
+            bestGuestName = petName;
+        }
+    }
+
+    /** Removes money, but never below $0. Losses also count against this shift's earnings. */
     private void loseMoney(int amount) {
         int loss = Math.min(money, amount);
         money -= loss;
         shiftEarnings = Math.max(0, shiftEarnings - loss);
     }
 
+    /** A new guest arrives at the front door with a random pet, price and deadline. */
     private void spawnCustomer() {
         double px = door.x + door.w / 2 - 15, py = door.y + 10;
-        String name = NAMES[rng.nextInt(NAMES.length)];
+        String name = pickUnusedName();
         Pet pet = createPetForShift(name, px, py);
         int pay = 30 + 5 * rng.nextInt(7);
         double deadline = 55 + rng.nextDouble() * 25;
@@ -460,6 +538,29 @@ public class GameWorld {
         emit(EventType.CUSTOMER_ARRIVED, "A " + pet.type.name().toLowerCase() + " named " + name + " arrived");
     }
 
+    /**
+     * Picks a random name that no pet in the shop is using, so two guests are never both "Luna"
+     * and messages always say which pet they mean. Gives up after a fixed number of tries.
+     */
+    private String pickUnusedName() {
+        String name = NAMES[rng.nextInt(NAMES.length)];
+        int attempts = 0;
+        while (isNameTaken(name) && attempts < NAMES.length) {
+            name = NAMES[rng.nextInt(NAMES.length)];
+            attempts++;
+        }
+        return name;
+    }
+
+    /** Returns true if a pet currently in the shop already has this name. */
+    public boolean isNameTaken(String name) {
+        for (Customer c : customers) {
+            if (c.pet.name.equals(name)) return true;
+        }
+        return false;
+    }
+
+    /** Chooses a random pet type from the ones unlocked this shift. */
     private Pet createPetForShift(String name, double x, double y) {
         if (shiftNumber <= 1) {
             return rng.nextBoolean() ? new Dog(name, x, y, rng) : new Cat(name, x, y, rng);
@@ -486,6 +587,10 @@ public class GameWorld {
                 "A wild bull is loose! Grab the red muleta from the wall and guide it out the door.");
     }
 
+    /**
+     * Moves the player, one axis at a time, so they slide along a station instead of sticking to it.
+     * Diagonal movement is normalized so it isn't faster than straight movement.
+     */
     private void movePlayer(double dt) {
         double len = Math.hypot(moveX, moveY);
         if (len == 0) return;
@@ -500,6 +605,8 @@ public class GameWorld {
         for (Station s : stations) if (s.isSolid() && s.overlaps(player)) return true;
         return false;
     }
+
+    // ----- "Nearest thing" searches: each keeps the closest match within INTERACT_RANGE (a min tracker) -----
 
     private Pet nearestPet() {
         Pet best = null; double bd = INTERACT_RANGE;
@@ -533,6 +640,10 @@ public class GameWorld {
         return best;
     }
 
+    /**
+     * Sends a notice, and the first time this key is seen, also pauses the game
+     * with a "NEW MECHANIC!" explanation.
+     */
     private void emitTutorialOnce(String key, EventType t, String text) {
         events.add(new GameEvent(t, text));
         if (seenTutorialKeys.add(key)) {
