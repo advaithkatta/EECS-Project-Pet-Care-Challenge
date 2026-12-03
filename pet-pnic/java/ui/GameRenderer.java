@@ -796,7 +796,7 @@ public class GameRenderer {
         g.fillText("$" + w.money, 359, 31);
         g.setFill(Color.web("#c8d8ce"));
         g.setFont(Font.font("Avenir Next", FontWeight.BOLD, 9));
-        g.fillText("EARN $" + w.shiftEarnings + "/$" + GameWorld.targetMoneyForShift(Math.max(1, w.shiftNumber)), 350, 48);
+        g.fillText("EARN $" + w.shiftEarnings + "/$" + w.goalForShift(Math.max(1, w.shiftNumber)), 350, 48);
         g.setFill(Color.web("#516c60"));
         g.fillRoundRect(425, 17, 1.5, 38, 1, 1);
         g.setFill(Color.WHITE);
@@ -849,29 +849,37 @@ public class GameRenderer {
                 line(text, y);
                 y += 28;
             }
-            line("Press ESC to get back to work and keep the shop running.", y + 22);
+            line("Click to get back to work and keep the shop running.", y + 22);
             return;
         }
         switch (w.status) {
             case READY -> {
                 title("PET PANIC!", 196);
-                line("Run the shop, care for every guest, and earn $" + GameWorld.targetMoneyForShift(1) + " this shift.", 258);
+                line("Run the shop, care for every guest, and earn $" + w.goalForShift(1) + " this shift.", 258);
                 line("Only dogs and cats are available in shift 1. Later shifts unlock sheep, raccoons, and chickens.", 291);
                 line("WASD / arrows move   E interact   SPACE drop   ESC pause   M music", 324);
                 line("Raccoons swipe fun. Pick up sheep wool with E and drop it in the wool bin.", 357);
                 line("Avoid chicken eggs: they hatch if ignored, or cost $25 if you step on them.", 390);
                 line("Bath unlocks shift 2, brush shift 3, medicine and the muleta unlock at shift 4.", 423);
-                line("Press ENTER to start shift 1", 470);
+                line("Difficulty: " + w.difficultyName() + "   (press 1 Easy, 2 Normal, 3 Hard)", 455);
+                line("Press ENTER to start shift 1", 485);
             }
-            case PAUSED -> { title("PAUSED", 275); line("Press ESC to get back to work", 330); }
+            case PAUSED -> { title("PAUSED", 275); line("Click to get back to work", 330); }
             case WON -> {
                 title("SHIFT COMPLETE!", 170);
                 drawShop(w);
             }
+            case VICTORY -> {
+                title("YOU WIN!", 205);
+                line("You beat all " + GameWorld.FINAL_SHIFT + " shifts on " + w.difficultyName() + "!", 270);
+                line("Last shift: earned $" + w.shiftEarnings + " of $" + w.goalForShift(w.shiftNumber)
+                        + "   Wallet: $" + w.money, 310);
+                line("Thanks for running the pet shop!", 350);
+            }
             case LOST -> {
                 title("GAME OVER", 205);
                 line("Shift " + w.shiftNumber + "   Earned $" + w.shiftEarnings + " of $"
-                        + GameWorld.targetMoneyForShift(w.shiftNumber), 275);
+                        + w.goalForShift(w.shiftNumber), 275);
                 line("You missed the goal. The shop is closed.", 330);
             }
             default -> { }
@@ -881,7 +889,7 @@ public class GameRenderer {
     /** The end-of-shift summary and upgrade shop. */
     private void drawShop(GameWorld w) {
         String summary = "Shift " + w.shiftNumber + "   Earned $" + w.shiftEarnings + " of $"
-                + GameWorld.targetMoneyForShift(w.shiftNumber) + "   Pets served: " + w.served;
+                + w.goalForShift(w.shiftNumber) + "   Pets served: " + w.served;
         if (w.bestGuestName != null) summary += "   Top guest: " + w.bestGuestName + " ($" + w.bestPayout + ")";
         line(summary, 218);
         line("Wallet: $" + w.money + "     SHOP - buy upgrades for your next shift", 262);

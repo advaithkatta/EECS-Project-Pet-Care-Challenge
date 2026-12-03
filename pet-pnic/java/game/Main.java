@@ -43,13 +43,17 @@ public class Main extends Application {
                 case E -> world.interact();
                 case SPACE -> world.drop();
                 case ESCAPE -> world.togglePause();
-                case DIGIT1 -> world.buyShopItem(1);
-                case DIGIT2 -> world.buyShopItem(2);
-                case DIGIT3 -> world.buyShopItem(3);
+                case DIGIT1 -> { world.setDifficulty(1); world.buyShopItem(1); }
+                case DIGIT2 -> { world.setDifficulty(2); world.buyShopItem(2); }
+                case DIGIT3 -> { world.setDifficulty(3); world.buyShopItem(3); }
                 case F11 -> stage.setFullScreen(!stage.isFullScreen());
                 case M -> music.toggle();
                 default -> { }
             }
+        });
+        // Click to resume from the pause or tutorial screen
+        scene.setOnMouseClicked(e -> {
+            if (world.status == GameStatus.PAUSED) world.togglePause();
         });
         scene.setOnKeyReleased(e -> down.remove(e.getCode()));
         stage.setOnHidden(e -> music.close());

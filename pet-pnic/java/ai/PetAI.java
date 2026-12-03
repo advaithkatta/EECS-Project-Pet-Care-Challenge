@@ -29,10 +29,15 @@ public class PetAI {
         }
     }
 
+    // Picks the pet's mood. Hunger is checked first (most urgent)
     private PetState decide(Pet p) {
-        if (p.hunger < 30) return PetState.HUNGRY;
-        if (p.happiness < 25) return PetState.BORED;
-        return PetState.IDLE;
+        if (p.hunger < 30) {
+            return PetState.HUNGRY;
+        } else if (p.happiness < 25) {
+            return PetState.BORED;
+        } else {
+            return PetState.IDLE;
+        }
     }
 
     private void wander(Pet p, double speed, double dt) {

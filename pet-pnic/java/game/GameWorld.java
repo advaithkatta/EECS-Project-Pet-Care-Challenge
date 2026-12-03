@@ -48,6 +48,7 @@ public class GameWorld {
     public int bestPayout;
     public String bestGuestName;
     private double woolPenaltyDebt;
+    private boolean bullWarned;
     // Shop upgrades bought between shifts. "nextShift" values become active when the next shift starts.
     private int nextShiftExtraTime, nextShiftPaymentBonus, activePaymentBonus;
     private int nextShiftSafetyNets, safetyNetsAvailable;
@@ -67,6 +68,7 @@ public class GameWorld {
         stations.add(new Station(Station.Kind.MEDICINE, 385, 430, 130, 74));
         stations.add(new Station(Station.Kind.TRASH, 210, 430, 100, 74));
         stations.add(new Station(Station.Kind.MULETA, 820, 250, 26, 80));
+        stations.add(new Station(Station.Kind.MULETA, 54, 250, 26, 80));
         stations.add(new Station(Station.Kind.SHELF, 230, 190, 165, 52));
         stations.add(new Station(Station.Kind.DISPLAY, 505, 190, 165, 52));
         stations.add(door);
@@ -86,9 +88,33 @@ public class GameWorld {
         return shift >= 4;
     }
 
-    /** The money goal for a shift: $100 for shift 1, then $50 more each shift. */
+    /** Goals for shifts 1-5 on normal difficulty. Shift 5 is the last one. */
+    private static final int[] SHIFT_GOALS = {75, 100, 125, 150, 200};
+    public static final int FINAL_SHIFT = SHIFT_GOALS.length;
+
+    /** The normal-difficulty money goal for a shift: $75, $100, $125, $150, $200. */
     public static int targetMoneyForShift(int shift) {
-        return TARGET_MONEY + Math.max(0, shift - 1) * 50;
+        int i = Math.min(Math.max(shift, 1), FINAL_SHIFT) - 1;
+        return SHIFT_GOALS[i];
+    }
+
+    /** Difficulty: 1 = easy (goal -$25), 2 = normal, 3 = hard (goal +$25). */
+    public int difficulty = 2;
+
+    /** Sets the difficulty (1, 2 or 3). Only allowed on the title screen. */
+    public void setDifficulty(int level) {
+        if (status == GameStatus.READY && level >= 1 && level <= 3) difficulty = level;
+    }
+
+    public String difficultyName() {
+        if (difficulty == 1) return "Easy";
+        else if (difficulty == 3) return "Hard";
+        else return "Normal";
+    }
+
+    /** This shift's goal after the difficulty adjustment. */
+    public int goalForShift(int shift) {
+        return targetMoneyForShift(shift) + (difficulty - 2) * 25;
     }
 
     /**
@@ -122,6 +148,7 @@ public class GameWorld {
         spawnCustomer();
         spawnTimer = 12;
         bullSpawnTimer = 18 + rng.nextDouble() * 12;
+        bullWarned = false;
     }
 
     /**
@@ -191,7 +218,13 @@ public class GameWorld {
 
         if (canSpawnBullAtShift(shiftNumber) && bulls.isEmpty()) {
             bullSpawnTimer -= dt;
+            // Two-second heads-up before the bull charges in
+            if (!bullWarned && bullSpawnTimer <= 2 && bullSpawnTimer > 0) {
+                bullWarned = true;
+                emit(EventType.BULL_WARNING, "Watch out! A bull is coming in 2 seconds!");
+            }
             if (bullSpawnTimer <= 0) {
+                bullWarned = false;
                 spawnBull();
                 bullSpawnTimer = 22 + rng.nextDouble() * 18;
             }
@@ -215,7 +248,13 @@ public class GameWorld {
             timeLeft = 0;
             for (Customer c : customers) payOut(c);
             customers.clear();
-            status = shiftEarnings >= targetMoneyForShift(shiftNumber) ? GameStatus.WON : GameStatus.LOST;
+            if (shiftEarnings >= goalForShift(shiftNumber)) {
+                // Winning the last shift ends the game with the victory screen
+                if (shiftNumber >= FINAL_SHIFT) status = GameStatus.VICTORY;
+                else status = GameStatus.WON;
+            } else {
+                status = GameStatus.LOST;
+            }
         }
     }
 
@@ -398,14 +437,14 @@ public class GameWorld {
     }
 
     /**
-     * Wool on the floor costs $1 per pile per second (tracked in woolPenaltyDebt so fractions add up).
+     * Wool on the floor costs $1 per pile every 2 seconds (tracked in woolPenaltyDebt so fractions add up).
      * Eggs cost $25 if stepped on, and hatch into a new chicken guest if left alone.
      */
     private void updateGroundItems(double dt) {
         if (woolPiles.isEmpty()) {
             woolPenaltyDebt = 0;
         } else {
-            woolPenaltyDebt += woolPiles.size() * dt;
+            woolPenaltyDebt += woolPiles.size() * dt / 2.0;
             while (woolPenaltyDebt >= 1.0) {
                 loseMoney(1);
                 woolPenaltyDebt -= 1.0;
