@@ -1,0 +1,8 @@
+services:
+  - type: web
+    name: pet-panic
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    plan: free
+    branch: main
+    autoDeploy: true
